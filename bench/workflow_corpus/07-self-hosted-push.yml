@@ -1,0 +1,10 @@
+# Labelled: self-hosted runner only reachable from push, fine.
+on: [push]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: [self-hosted, linux]
+    timeout-minutes: 5
+    steps:
+      - run: echo ok

@@ -1,0 +1,11 @@
+# Keeps the commit SHAs that GitHub Actions are pinned to up to date
+# (security guardrail; see .github/workflows/benchmark.yml).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

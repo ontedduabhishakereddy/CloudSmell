@@ -1,0 +1,11 @@
+# Labelled: a pull_request_target workflow that breaks most rules.
+permissions:
+  contents: read
+on: pull_request_target # smell: GHA-003
+jobs:
+  build: # smell: GHA-006
+    runs-on: ubuntu-latest
+    permissions: write-all # smell: GHA-002
+    steps:
+      - uses: actions/checkout@v4 # smell: GHA-001, GHA-005
+      - run: echo "${{ github.event.pull_request.title }}" # smell: GHA-004

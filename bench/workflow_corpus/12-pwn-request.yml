@@ -1,0 +1,13 @@
+on: pull_request_target # smell: GHA-003
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }} # smell: GHA-014
+      - run: gh pr checkout 1 # smell: GHA-014

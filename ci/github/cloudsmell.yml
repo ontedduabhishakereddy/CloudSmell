@@ -1,0 +1,115 @@
+# CloudCostGuard pull request check (GitHub Actions template).
+#
+# Copy to .github/workflows/cloudsmell.yml in the repository you want to check.
+# It scans the code on every pull request, posts (or updates) one comment with
+# the smell summary, and fails the check if any error-severity smell is found.
+#
+# Set SCAN_PATHS to the folders to scan, and CLOUDSMELL_INSTALL to where
+# cloudsmell-polyglot is installed from. Pin the install to a release tag or
+# commit (…/cloudcostguard.git@v0.1.0), never a branch, so a later push to
+# that branch cannot change what runs in your CI.
+#
+# Security guardrails:
+# - Every action is pinned to a full commit SHA (the comment shows the
+#   version). Add .github/dependabot.yml with the "github-actions" ecosystem
+#   so these SHAs are kept up to date.
+# - The job that installs and runs code from the pull request ("scan") only
+#   gets a read-only token, and checkout does not keep the token on disk.
+#   Only the separate "comment" job may write, and it never checks out or
+#   runs pull request code; it only reads the report file.
+# - Triggered by pull_request (never pull_request_target), so pull requests
+#   from forks never get secrets or a write token.
+# - Values from the event or other steps reach scripts through env:, never
+#   through ${{ }} inside run:, so they cannot inject shell commands.
+
+name: cloudsmell
+
+on:
+  pull_request:
+
+# Nothing by default; each job asks only for what it needs.
+permissions: {}
+
+# A newer push to the same pull request cancels the older run.
+concurrency:
+  group: cloudsmell-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  SCAN_PATHS: src
+  CLOUDSMELL_INSTALL: "git+https://github.com/YOUR-ORG/cloudcostguard.git@v0.1.0"
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      exit_code: ${{ steps.scan.outputs.exit_code }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Install cloudsmell
+        run: pip install "$CLOUDSMELL_INSTALL"
+
+      - name: Scan
+        id: scan
+        run: |
+          set +e
+          cloudsmell scan $SCAN_PATHS --format markdown > cloudsmell-report.md
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+          cat cloudsmell-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the report for the comment job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cloudsmell-report
+          path: cloudsmell-report.md
+          retention-days: 7
+
+      - name: Fail on error-severity smells
+        if: steps.scan.outputs.exit_code != '0'
+        env:
+          EXIT_CODE: ${{ steps.scan.outputs.exit_code }}
+        run: |
+          echo "cloudsmell found error-severity cloud smells (exit code $EXIT_CODE)."
+          exit 1
+
+  comment:
+    needs: scan
+    # Run even when the scan job failed on smells, so the comment explains why.
+    # Pull requests from forks get a read-only token, so skip the comment there
+    # instead of failing; the report is still on the run's summary page.
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: cloudsmell-report
+
+      - name: Comment on pull request
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        with:
+          script: |
+            const fs = require("fs");
+            const body = fs.readFileSync("cloudsmell-report.md", "utf8");
+            const marker = "<!-- cloudsmell-report -->";
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const existing = comments.find(c => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }

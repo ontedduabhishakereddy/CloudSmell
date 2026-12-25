@@ -1,0 +1,14 @@
+on: [push]
+permissions:
+  contents: read
+jobs:
+  legacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo ok
+        env:
+          ACTIONS_ALLOW_UNSECURE_COMMANDS: true # smell: GHA-012
+      - run: echo ok
+        env:
+          OTHER: true

@@ -1,0 +1,80 @@
+# What happens in production when a GitHub Actions guardrail finding is fixed
+# (used by the AI Agent's "What to Fix" step, oracle/agent/guard.py).
+# expected: the effect of the fix; risks: what can change or break; keep both short.
+# The rules, their reasons and documentation links are in cloudsmell_polyglot/workflow_audit.py.
+
+GHA-000:
+  expected: The workflow file can be read by GitHub again.
+  risks: [Fix the YAML by hand; nothing else can be checked until it parses.]
+GHA-001:
+  expected: Every run uses exactly the reviewed code of each action; a moved or hijacked tag can no longer change what runs.
+  risks:
+    - Actions no longer update themselves; let Dependabot (GHA-017) propose SHA updates.
+GHA-002:
+  expected: The workflow's token can only read the repository unless a job needs more, so a compromised step can do far less.
+  risks:
+    - A job that needs a scope the fix did not detect fails with "Resource not accessible by integration"; add that scope to the job.
+GHA-003:
+  expected: Pull requests from forks can no longer run with your secrets and a write token.
+  risks:
+    - Changing the trigger changes when the workflow runs; workflows that label or comment on fork PRs need a redesign.
+GHA-004:
+  expected: Text from issues, PR titles or branch names can no longer be run as shell commands.
+  risks:
+    - The script now reads an environment variable; check scripts that relied on the value being pasted in literally.
+GHA-005:
+  expected: The token is no longer left in .git/config for later steps or uploaded artifacts to read.
+  risks:
+    - A later step that runs git push with the checkout token fails; give that step its own token.
+GHA-006:
+  expected: A stuck job stops after the timeout instead of running (and billing) for up to 6 hours.
+  risks:
+    - A job that normally runs longer than the timeout (30 minutes by default) is cancelled; raise it for long jobs.
+GHA-007:
+  expected: The secret is no longer readable by anyone with read access to the repository.
+  risks:
+    - The exposed secret must still be revoked; removing it from the file does not remove it from git history.
+GHA-008:
+  expected: A changed or compromised remote script can no longer run in the job unnoticed.
+  risks:
+    - A pinned download must be updated by hand when a new version is needed.
+GHA-009:
+  expected: The job always runs the same image; a re-pushed tag cannot change it.
+  risks:
+    - Security updates of the image arrive only when the digest is updated.
+GHA-010:
+  expected: Pull request code can no longer run on your own machines.
+  risks:
+    - Jobs that need the self-hosted runner's hardware or network must move to a trusted trigger.
+GHA-011:
+  expected: Data from the triggering run or comment is no longer trusted with secrets.
+  risks:
+    - Reviewing the trigger may change when the workflow runs.
+GHA-012:
+  expected: The deprecated set-env and add-path commands can no longer be injected through log output.
+  risks:
+    - Steps that still print ::set-env must use $GITHUB_ENV instead.
+GHA-013:
+  expected: The called workflow receives only the secrets it uses.
+  risks:
+    - A secret the called workflow needs but is not passed makes it fail; list it explicitly.
+GHA-014:
+  expected: Untrusted pull request code no longer runs with secrets or a write token.
+  risks:
+    - The workflow has to be split into an unprivileged and a privileged part; behaviour changes.
+GHA-015:
+  expected: The action runs on a supported runtime and keeps receiving fixes.
+  risks:
+    - Inputs the new version no longer accepts are flagged; check them before merging.
+GHA-016:
+  expected: Only the jobs that log in to the cloud can request an OIDC token.
+  risks:
+    - A job that logs in to the cloud but did not get id-token write fails to authenticate.
+GHA-017:
+  expected: Dependabot opens pull requests when pinned actions have updates, so pinned SHAs do not go stale.
+  risks:
+    - Expect a few extra Dependabot pull requests each week.
+GHA-018:
+  expected: Every change to the workflows needs approval from the named code owners.
+  risks:
+    - Branch protection must require code owner review for this to block merges.

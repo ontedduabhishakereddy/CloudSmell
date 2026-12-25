@@ -1,0 +1,14 @@
+id: "003"
+title: Forward orders to an SQS queue
+language: python
+cloud: aws
+services: [sqs]
+smells: [CS-001, CS-004]
+entrypoint: handler.py
+env:
+  ORDERS_QUEUE_URL: URL of the SQS orders queue
+sdk:
+  boto3: "1.44.4"
+emulator:
+  localstack: localstack/localstack:2026.10.7
+  moto: "5.2.5"

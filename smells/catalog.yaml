@@ -1,0 +1,220 @@
+# CloudCostGuard smell catalog
+#
+# Each rule has a stable ID. IDs are never reused or renumbered.
+# "status: active" rules have detectors in cloudsmell-polyglot.
+# "status: planned" rules are catalogued but not implemented yet.
+
+version: "0.1"
+
+rules:
+  - id: CS-001
+    name: N+1 cloud calls
+    status: active
+    severity: error
+    languages: [python, typescript, java, csharp]
+    description: >
+      A cloud SDK call is made once per item inside a loop. Every iteration is
+      a separate network round trip and a separately billed request, so cost
+      and latency grow linearly with the number of items.
+    detection: >
+      A cloud SDK API call appears inside the body of a loop: a for/while loop
+      or comprehension (Python, boto3), or a for/while loop or an array
+      callback such as ids.map(...) / forEach (TypeScript: AWS SDK v3
+      client.send(new XCommand()), aggregated clients, Azure SDK clients), a
+      stream callback (Java: AWS SDK v2, Azure SDK) or a LINQ /
+      Parallel.ForEach callback (C#: AWS SDK for .NET, Azure SDK). Cosmos DB
+      calls in C# code that enables AllowBulkExecution are not flagged.
+      Not flagged: batch operations (batch_*, delete_objects,
+      send_message_batch, put_records, Cosmos DB bulk, ...), one call per page
+      inside a pagination loop, and calls made through a DynamoDB
+      batch_writer.
+    fix_hint: >
+      Use the service's batch API (DynamoDB batch_get_item / batch_writer,
+      S3 delete_objects, SQS send_message_batch, ...) or restructure so one
+      call covers many items.
+    examples:
+      bad: |
+        s3 = boto3.client("s3")
+        for order in orders:
+            s3.put_object(Bucket=BUCKET, Key=order["id"], Body=json.dumps(order))
+      good: |
+        table = boto3.resource("dynamodb").Table(TABLE)
+        with table.batch_writer() as batch:
+            for order in orders:
+                batch.put_item(Item=order)
+    impact:
+      cost: >
+        One billed request per item instead of one per batch. Whether batching also cuts the
+        bill depends on how the service charges: per-request services (SQS, Secrets Manager,
+        CloudWatch PutMetricData) bill fewer requests; capacity-billed stores (DynamoDB,
+        Cosmos DB) consume the same units per item, so the saving there is time, not units.
+        In Lambda, shorter run time is shorter billed duration.
+      latency: >
+        Each call is a network round trip (typically milliseconds to tens of milliseconds),
+        so total time grows with the number of items; a batch call covers up to the
+        service's batch limit in one round trip.
+      throttling: >
+        Many small requests in a burst count against per-second request limits; fewer,
+        larger requests lower the request rate (capacity limits still apply per item).
+      reliability: >
+        More calls mean more chances for a transient error or timeout part-way through,
+        leaving the work half done unless every call is retried correctly.
+    risks:
+      - Batch APIs can partly fail and report the failed items (UnprocessedKeys, Failed, ...); they must be retried, or data is silently lost.
+      - Batch results can come back in a different order; code that relied on input order must map results back by key.
+      - A batch is not a transaction; per-item condition checks may not be available in the batch form.
+      - Batch size and payload limits apply (for example 25 items for DynamoDB BatchWriteItem, 10 for SQS).
+    risks_without_batch:  # used when the operation has no batch API (the advice is concurrency, grouping or a waiver)
+      - Running the calls concurrently raises the request rate, so throttling becomes more likely; cap the concurrency.
+      - Concurrent calls finish in any order and some can fail while others succeed; handle and retry each failure.
+      - Grouping items into one object changes the data layout; every reader and writer must change with it.
+    risks_restructure:  # used when the advice is one call instead of a loop of calls (no batch API involved)
+      - If the loop waits for the result to change (for example polling until a table is ACTIVE), one call breaks it; use the SDK's waiter, or keep the loop with a delay and waive the finding.
+      - The result is read once and reused; if it can change while the loop runs, the code works with a stale value.
+    production_checks:
+      - Request count per operation before and after (CloudWatch metrics or service logs)
+      - Function duration (Lambda Duration) and p95/p99 latency of the code path
+      - Throttling errors (for example DynamoDB ThrottledRequests, HTTP 429/503)
+      - Error and retry counts, and that no item is dropped (compare item counts)
+    limitations: >
+      Detection is per function: a call made in a helper function that is
+      itself called from a loop is not flagged.
+
+  - id: CS-002
+    name: Full scan
+    status: planned
+    languages: []
+    description: >
+      scan or an unfiltered list is used on a large store when a key-based
+      query exists.
+
+  - id: CS-003
+    name: Missing pagination
+    status: active
+    severity: warning
+    languages: [python, typescript, java, csharp]
+    description: >
+      A paginated list/query API is called once and its continuation token is
+      never read. Only the first page is processed, so results are silently
+      incomplete once the data grows (for example, S3 list_objects_v2 returns
+      at most 1,000 keys and DynamoDB query/scan at most 1 MB per call).
+    detection: >
+      A call to a known paginated operation (list_objects_v2, scan, query,
+      list_*, describe_*, ...) in a function that never passes or reads a
+      continuation token (NextToken, ContinuationToken, LastEvaluatedKey,
+      ExclusiveStartKey, Marker, IsTruncated, ...) and uses no paginator
+      (boto3 get_paginator, AWS SDK v3 paginateX). For the Azure SDK
+      (TypeScript): fetchNext() or byPage().next() read once without following
+      continuationToken / hasMoreResults. Not flagged when an explicit page
+      size (Limit, MaxKeys, MaxResults, MaxItems, maxPageSize, maxItemCount)
+      is passed, because reading one page is then intentional.
+    fix_hint: >
+      Use client.get_paginator("<operation>").paginate(...) or loop on the
+      continuation token until it is absent.
+    examples:
+      bad: |
+        resp = s3.list_objects_v2(Bucket=BUCKET, Prefix="orders/")
+        keys = [o["Key"] for o in resp.get("Contents", [])]
+      good: |
+        paginator = s3.get_paginator("list_objects_v2")
+        keys = [
+            o["Key"]
+            for page in paginator.paginate(Bucket=BUCKET, Prefix="orders/")
+            for o in page.get("Contents", [])
+        ]
+    impact:
+      cost: >
+        The fix can raise cost: reading every page means more requests and more read units
+        than reading the first page. It is a correctness fix, not a saving.
+      latency: >
+        Reading every page takes longer for large result sets; stream page by page
+        rather than collecting everything when only part is needed.
+      throttling: >
+        Reading all pages in a tight loop adds requests; the SDK paginators handle the
+        continuation token but not rate limits.
+      reliability: >
+        Without pagination only the first page is processed (for example at most 1,000 S3
+        keys or 1 MB of DynamoDB data per call). The code works in tests with small data
+        and silently skips items once the data grows.
+    risks:
+      - More requests and memory when a result set is large; use a page size or stop early if only some items are needed.
+      - If reading only the first page was intentional, pass an explicit page size (it is then not flagged) or add a waiver with the reason.
+    production_checks:
+      - Item counts processed versus items stored (were items skipped before?)
+      - Request count and read units for the list or query operation
+      - Duration and memory of the code path with production-sized data
+    limitations: >
+      Severity is warning, not error: reading only the first page can be
+      intentional for small, bounded lists.
+
+  - id: CS-004
+    name: Client per call
+    status: active
+    severity: error
+    languages: [python, typescript, java, csharp]
+    description: >
+      A new SDK client or resource is created inside a Lambda handler or a
+      loop. Client creation resolves credentials, loads service models and
+      opens new connections, so creating it per invocation or per item adds
+      latency and wastes the connection pool. In Lambda, clients created
+      outside the handler are reused across warm invocations.
+    detection: >
+      boto3.client(...), boto3.resource(...) or Session.client/resource(...)
+      (Python), or new XClient(...) from @aws-sdk/* or an Azure SDK client
+      (new / fromConnectionString) (TypeScript), XClient.create() /
+      XClient.builder()...build() or new XClientBuilder()...buildClient()
+      (Java), new AmazonXClient() or new <Azure client>() (C#), called inside a loop or
+      inside a handler function (named handler, lambda_handler, *_handler or
+      *Handler, or taking (event, context) or Azure Functions'
+      (request, context) parameters).
+    fix_hint: >
+      Create the client once at module level (or once outside the loop) and
+      reuse it.
+    examples:
+      bad: |
+        def lambda_handler(event, context):
+            s3 = boto3.client("s3")
+            s3.put_object(Bucket=BUCKET, Key=event["id"], Body=event["body"])
+      good: |
+        s3 = boto3.client("s3")
+
+        def lambda_handler(event, context):
+            s3.put_object(Bucket=BUCKET, Key=event["id"], Body=event["body"])
+    impact:
+      cost: >
+        Creating a client resolves credentials, loads service models and opens new
+        connections. In Lambda this adds to billed duration on every invocation; outside
+        Lambda it adds CPU time per request or per item. The API calls themselves do not change.
+      latency: >
+        Client creation and new TLS connections add time to every invocation or item;
+        a reused client keeps its connection pool warm across warm Lambda invocations.
+      throttling: >
+        Repeated credential resolution can hit the credential source (instance metadata,
+        STS) more often than needed.
+      reliability: >
+        Opening many short-lived connections can exhaust sockets or file handles under load.
+    risks:
+      - A shared client must be safe to share between requests and threads. AWS and Azure SDK clients are designed for this; boto3 resource objects are not, so share the client or create one resource per thread.
+      - If the client depends on per-request data (region, credentials of the calling tenant), cache one client per such value instead of one global client.
+      - Clients created from short-lived assumed-role credentials must refresh them; let the SDK's credential provider handle refresh.
+    production_checks:
+      - Lambda Init Duration and Duration, and p95 latency per invocation
+      - Memory use and open connections under load
+    limitations: >
+      A client created in a helper function that the handler calls is not
+      flagged.
+
+  - id: CS-005
+    name: Billed sleep / poll
+    status: planned
+    languages: []
+    description: >
+      sleep or a tight polling loop against cloud APIs instead of waiters or
+      events.
+
+  - id: CS-006
+    name: Chained calls
+    status: planned
+    languages: []
+    description: >
+      Many sequential calls that could be one batch API call.

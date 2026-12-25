@@ -1,0 +1,14 @@
+id: "001"
+title: Load a batch of orders from DynamoDB
+language: python
+cloud: aws
+services: [dynamodb]
+smells: [CS-001, CS-004]
+entrypoint: handler.py
+env:
+  ORDERS_TABLE: name of the DynamoDB orders table
+sdk:
+  boto3: "1.44.4"
+emulator:
+  localstack: localstack/localstack:2026.10.7
+  moto: "5.2.5"

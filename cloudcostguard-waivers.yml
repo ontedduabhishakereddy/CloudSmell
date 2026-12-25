@@ -1,0 +1,9 @@
+# Documented exceptions to cloud smell rules. Every waiver needs a reason.
+#
+# waivers:
+#   - file: legacy/report.py   # glob, relative to .cloudcostguard.yml
+#     rule: CS-001             # or "*"
+#     line: 42                 # optional
+#     reason: Runs once a month over fewer than 10 items.
+
+waivers: []

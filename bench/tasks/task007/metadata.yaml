@@ -1,0 +1,14 @@
+id: "007"
+title: Publish order status notifications to SNS
+language: python
+cloud: aws
+services: [sns, sqs]
+smells: [CS-001, CS-004]
+entrypoint: handler.py
+env:
+  ORDERS_TOPIC_ARN: ARN of the SNS order notifications topic
+sdk:
+  boto3: "1.44.4"
+emulator:
+  localstack: localstack/localstack:2026.10.7
+  moto: "5.2.5"

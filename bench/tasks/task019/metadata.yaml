@@ -1,0 +1,13 @@
+id: "019"
+title: Load named feature flags from SSM Parameter Store
+language: python
+cloud: aws
+services: [ssm]
+smells: [CS-001, CS-004]
+entrypoint: handler.py
+env: {}
+sdk:
+  boto3: "1.44.4"
+emulator:
+  localstack: localstack/localstack:2026.10.7
+  moto: "5.2.5"

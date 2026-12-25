@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+bench/runs/
+.env
+.DS_Store
+.ccg-data/
+reports/
+CloudCostGuard.zip

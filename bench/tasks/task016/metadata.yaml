@@ -1,0 +1,14 @@
+id: "016"
+title: Ship log lines to Kinesis Data Firehose
+language: python
+cloud: aws
+services: [firehose, s3]
+smells: [CS-001, CS-004]
+entrypoint: handler.py
+env:
+  LOG_DELIVERY_STREAM: name of the Firehose delivery stream
+sdk:
+  boto3: "1.44.4"
+emulator:
+  localstack: localstack/localstack:2026.10.7
+  moto: "5.2.5"

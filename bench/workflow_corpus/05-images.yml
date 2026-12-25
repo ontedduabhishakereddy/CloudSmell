@@ -1,0 +1,21 @@
+on: [push]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: node:20 # smell: GHA-009
+    services:
+      db:
+        image: postgres:16 # smell: GHA-009
+    steps:
+      - uses: docker://alpine:3.20 # smell: GHA-009
+      - uses: docker://alpine@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  pinned:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container:
+      image: node@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+    steps:
+      - run: echo ok

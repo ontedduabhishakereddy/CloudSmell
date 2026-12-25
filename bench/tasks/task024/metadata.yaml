@@ -1,0 +1,13 @@
+id: "024"
+title: Daily totals of a CloudWatch metric for many stores
+language: python
+cloud: aws
+services: [cloudwatch]
+smells: [CS-001, CS-003, CS-004]
+entrypoint: handler.py
+env: {}
+sdk:
+  boto3: "1.44.4"
+emulator:
+  localstack: localstack/localstack:2026.10.7
+  moto: "5.2.5"

@@ -1,0 +1,12 @@
+on: [push]
+permissions: {}
+jobs:
+  lint: # smell: GHA-006
+    runs-on: ubuntu-latest
+    steps:
+      - run: make lint
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - run: make test

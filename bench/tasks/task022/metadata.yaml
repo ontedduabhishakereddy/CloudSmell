@@ -1,0 +1,15 @@
+id: "022"
+title: Move a customer's closed orders to an archive table
+language: python
+cloud: aws
+services: [dynamodb]
+smells: [CS-001, CS-003, CS-004]
+entrypoint: handler.py
+env:
+  ORDERS_TABLE: name of the DynamoDB orders table
+  ARCHIVE_TABLE: name of the DynamoDB archive table
+sdk:
+  boto3: "1.44.4"
+emulator:
+  localstack: localstack/localstack:2026.10.7
+  moto: "5.2.5"

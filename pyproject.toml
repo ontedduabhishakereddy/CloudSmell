@@ -1,0 +1,38 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cloudsmell-polyglot"
+version = "0.1.0"
+description = "Static analyzer that finds cloud smells (wasteful cloud SDK usage) in application code"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["PyYAML>=6.0", "tree-sitter>=0.25", "tree-sitter-typescript>=0.23", "tree-sitter-java>=0.23", "tree-sitter-c-sharp>=0.23"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+# Benchmark runner and oracle. moto is the emulator used when Docker/LocalStack
+# is not available.
+bench = ["boto3==1.44.4", "moto[server]==5.2.5", "pytest>=8.0"]
+# LLM providers for the fixer and model runs; install the one you use.
+llm = ["anthropic>=2.9", "certifi"]
+mcp = ["mcp>=2.3,<3"]
+# Web UI backend (api/).
+api = ["fastapi>=0.165", "uvicorn>=0.54", "httpx>=0.28"]
+
+[project.scripts]
+cloudsmell = "cloudsmell_polyglot.cli:main"
+ccg-bench = "bench.runner.cli:main"
+cloudsmell-mcp = "cloudsmell_mcp.server:main"
+ccg-web = "api.app:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["cloudsmell_polyglot", "oracle", "bench", "api", "mcp-server/cloudsmell_mcp"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"smells/catalog.yaml" = "cloudsmell_polyglot/catalog.yaml"
+"smells/remediation.yaml" = "cloudsmell_polyglot/remediation.yaml"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

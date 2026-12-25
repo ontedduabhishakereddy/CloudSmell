@@ -1,0 +1,19 @@
+on: [push]
+permissions:
+  contents: read
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - name: Build
+        run: make ARCH=${{ matrix.arch }} # smell: GHA-004
+      - name: Branch
+        run: echo "${{ github.head_ref }}" # smell: GHA-004
+      - name: Safe
+        run: echo "$ARCH"
+        env:
+          ARCH: ${{ matrix.arch }}

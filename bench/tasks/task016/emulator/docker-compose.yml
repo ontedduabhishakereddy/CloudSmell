@@ -1,0 +1,15 @@
+# LocalStack for this task. Started by the benchmark runner (--emulator localstack).
+services:
+  localstack:
+    image: localstack/localstack:2026.10.7
+    ports:
+      - "127.0.0.1:4566:4566"
+    environment:
+      - SERVICES=firehose,s3
+      # Newer LocalStack images require a (free) auth token; set it in your shell.
+      - LOCALSTACK_AUTH_TOKEN=${LOCALSTACK_AUTH_TOKEN:-}
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:4566/_localstack/health"]
+      interval: 2s
+      timeout: 2s
+      retries: 30

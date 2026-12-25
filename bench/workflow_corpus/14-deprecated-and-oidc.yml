@@ -1,0 +1,14 @@
+on: [push]
+permissions:
+  contents: read
+  id-token: write # smell: GHA-016
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/upload-artifact@v3 # smell: GHA-001, GHA-015
+        with:
+          name: out
+          path: out/
+      - uses: actions/setup-node@11d5960a326750d5838078e36cf38b85af677262 # v4

@@ -1,0 +1,11 @@
+on: issue_comment # smell: GHA-011
+permissions:
+  contents: read
+jobs:
+  reply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "$BODY"
+        env:
+          BODY: ${{ github.event.comment.body }}

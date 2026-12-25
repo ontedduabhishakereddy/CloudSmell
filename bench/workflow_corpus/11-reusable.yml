@@ -1,0 +1,13 @@
+on: [push]
+permissions:
+  contents: read
+jobs:
+  call:
+    uses: org/repo/.github/workflows/w.yml@11d5960a326750d5838078e36cf38b85af677262
+    secrets: inherit # smell: GHA-013
+  call-tag:
+    uses: org/repo/.github/workflows/w.yml@v1 # smell: GHA-001
+    secrets:
+      token: ${{ secrets.TOKEN }}
+  provenance:
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0

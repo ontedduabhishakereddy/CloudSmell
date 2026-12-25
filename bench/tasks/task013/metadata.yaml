@@ -1,0 +1,14 @@
+id: "013"
+title: Total size of a customer's files in S3
+language: python
+cloud: aws
+services: [s3]
+smells: [CS-001, CS-003, CS-004]
+entrypoint: handler.py
+env:
+  DATA_BUCKET: name of the S3 bucket holding customer files
+sdk:
+  boto3: "1.44.4"
+emulator:
+  localstack: localstack/localstack:2026.10.7
+  moto: "5.2.5"
