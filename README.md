@@ -662,7 +662,7 @@ Known limitations are listed per rule in the catalog. The main one is that
 detection works within a single function: a call made in a helper that is
 called from a loop is not flagged.
 
-## How the TypeScript detectors work (Phase 1)
+## How the TypeScript detectors work 
 
 `.ts`, `.tsx`, `.mts` and `.cts` files are parsed with tree-sitter (installed
 with pip; no Node.js needed). Only files that import `@aws-sdk/*` or a
